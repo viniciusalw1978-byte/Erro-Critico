@@ -53,6 +53,7 @@ export function CharacterListView({
   const [search, setSearch] = useState('');
   const [systemFilter, setSystemFilter] = useState<string>('Todos');
   const [loadingSamples, setLoadingSamples] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
 
   useEffect(() => {
     if (systemFilter !== 'Todos' && !categories.includes(systemFilter)) {
@@ -76,8 +77,13 @@ export function CharacterListView({
 
   const handleLoadSamples = async () => {
     setLoadingSamples(true);
+    setSampleError(null);
     try {
       await onLoadSamples();
+    } catch {
+      setSampleError(
+        'Não foi possível salvar as fichas de exemplo na nuvem. Tente novamente.'
+      );
     } finally {
       setLoadingSamples(false);
     }
@@ -139,9 +145,9 @@ export function CharacterListView({
         </div>
       </div>
 
-      {syncError && (
+      {(syncError || sampleError) && (
         <div className="mt-4 p-3.5 rounded-xl bg-[#FDF2F4] border border-[#F5CBD4] text-sm text-[#A61C3C]">
-          {syncError}
+          {sampleError || syncError}
         </div>
       )}
 

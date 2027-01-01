@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -14,6 +14,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -23,6 +24,8 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type QueryDocumentSnapshot,
+  type DocumentData,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -196,10 +199,106 @@ function tsToMs(val: unknown): number {
   return Date.now();
 }
 
+function mapCharacterDoc(
+  docSnap: QueryDocumentSnapshot<DocumentData>,
+  fallbackUid: string
+): Character {
+  const d = docSnap.data();
+  return normalizeCharacterRecord({
+    id: docSnap.id,
+    ownerId: String(d.ownerId ?? fallbackUid),
+    name: String(d.name ?? 'Sem Nome'),
+    system: String(d.system ?? DEFAULT_CATEGORIES[0]),
+    raceLabel: String(d.raceLabel ?? 'Raça'),
+    classLabel: String(d.classLabel ?? 'Classe'),
+    race: String(d.race ?? ''),
+    charClass: String(d.charClass ?? ''),
+    level: Number(d.level ?? 1),
+    sex: String(d.sex ?? ''),
+    height: String(d.height ?? ''),
+    languages: String(d.languages ?? ''),
+    alignment: String(d.alignment ?? ''),
+    background: String(d.background ?? ''),
+    experienceBonus: Number(d.experienceBonus ?? 0),
+    portraitId: String(d.portraitId ?? 'none'),
+    hpCurrent: Number(d.hpCurrent ?? 10),
+    hpMax: Number(d.hpMax ?? 10),
+    hpTemp: Number(d.hpTemp ?? 0),
+    useMana: typeof d.useMana === 'boolean' ? d.useMana : undefined,
+    mpCurrent: Number(d.mpCurrent ?? 0),
+    mpMax: Number(d.mpMax ?? 0),
+    ac: Number(d.ac ?? 10),
+    speed: String(d.speed ?? '9m'),
+    initiativeBonus: Number(d.initiativeBonus ?? 0),
+    attributes: d.attributes ?? { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    proficientSkills: Array.isArray(d.proficientSkills) ? d.proficientSkills : [],
+    proficientSaves: Array.isArray(d.proficientSaves) ? d.proficientSaves : [],
+    advantageSkills: Array.isArray(d.advantageSkills) ? d.advantageSkills : [],
+    advantageSaves: Array.isArray(d.advantageSaves) ? d.advantageSaves : [],
+    attacks: Array.isArray(d.attacks) ? d.attacks : [],
+    spellSlots: d.spellSlots ?? createEmptySpellSlots(),
+    equippedGear: normalizeEquippedGear(d.equippedGear),
+    equippedGearEffects: normalizeEquippedGearEffects(d.equippedGearEffects),
+    gold: Number(d.gold ?? 0),
+    silver: Number(d.silver ?? 0),
+    copper: Number(d.copper ?? 0),
+    notes: String(d.notes ?? ''),
+    spellsText: String(d.spellsText ?? ''),
+    effectsText: String(d.effectsText ?? ''),
+    inventoryText: String(d.inventoryText ?? ''),
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  });
+}
+
+function mapItemDoc(
+  docSnap: QueryDocumentSnapshot<DocumentData>,
+  fallbackUid: string,
+  characterId: string
+): InventoryItem {
+  const d = docSnap.data();
+  return {
+    id: docSnap.id,
+    ownerId: String(d.ownerId ?? fallbackUid),
+    characterId: String(d.characterId ?? characterId),
+    name: String(d.name ?? 'Item'),
+    quantity: Number(d.quantity ?? 1),
+    category: ITEM_CATEGORIES.includes(d.category) ? d.category : 'Equipamento',
+    damage: String(d.damage ?? ''),
+    notes: String(d.notes ?? ''),
+    equipped: Boolean(d.equipped),
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  };
+}
+
+function mapSpellDoc(
+  docSnap: QueryDocumentSnapshot<DocumentData>,
+  fallbackUid: string,
+  characterId: string
+): CharacterSpell {
+  const d = docSnap.data();
+  return {
+    id: docSnap.id,
+    ownerId: String(d.ownerId ?? fallbackUid),
+    characterId: String(d.characterId ?? characterId),
+    name: String(d.name ?? 'Magia'),
+    duration: String(d.duration ?? ''),
+    range: String(d.range ?? ''),
+    element: String(d.element ?? ''),
+    effects: String(d.effects ?? ''),
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  };
+}
+
 export function useCharacters() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [characters, setCharacters] = useState<Character[]>([]);
+  const confirmedCharsRef = useRef<Map<string, { char: Character; confirmedAt: number }>>(
+    new Map()
+  );
   const [categories, setCategories] = useState<string[]>(() => loadLocalCategories());
   const [hasCloudSettingsDoc, setHasCloudSettingsDoc] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -226,46 +325,65 @@ export function useCharacters() {
       return;
     }
 
+    let cancelled = false;
+    const settingsRef = doc(db, 'userSettings', uid);
+    const applySettingsSnap = (exists: boolean, data?: DocumentData) => {
+      if (cancelled) return;
+      if (exists && data) {
+        setHasCloudSettingsDoc(true);
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          const clean = data.categories
+            .filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x: string) => x.trim().slice(0, LIMITS.CATEGORY_MAX))
+            .slice(0, LIMITS.MAX_CATEGORIES);
+          if (clean.length > 0) {
+            setCategories(clean);
+            return;
+          }
+        }
+      } else {
+        setHasCloudSettingsDoc(false);
+        setCategories([...DEFAULT_CATEGORIES]);
+      }
+    };
+
     const path = `userSettings/${uid}`;
     const unsubscribe = onSnapshot(
-      doc(db, 'userSettings', uid),
+      settingsRef,
       (snap) => {
-        if (snap.exists()) {
-          setHasCloudSettingsDoc(true);
-          const data = snap.data();
-          if (Array.isArray(data.categories) && data.categories.length > 0) {
-            const clean = data.categories
-              .filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
-              .map((x: string) => x.trim().slice(0, LIMITS.CATEGORY_MAX))
-              .slice(0, LIMITS.MAX_CATEGORIES);
-            if (clean.length > 0) {
-              setCategories(clean);
-              return;
-            }
-          }
-        } else {
-          setHasCloudSettingsDoc(false);
-          setCategories([...DEFAULT_CATEGORIES]);
-        }
+        applySettingsSnap(snap.exists(), snap.data());
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, path);
+        getDoc(settingsRef)
+          .then((snap) => applySettingsSnap(snap.exists(), snap.data()))
+          .catch(() => {
+            try {
+              handleFirestoreError(error, OperationType.GET, path);
+            } catch {
+              // logged by handleFirestoreError
+            }
+          });
       }
     );
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [authReady, uid]);
 
   useEffect(() => {
     if (!authReady) return;
 
     if (!uid) {
+      confirmedCharsRef.current.clear();
       setCharacters(loadLocalCharacters());
       setLoading(false);
       setSyncError(null);
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     const path = 'characters';
     const q = query(
@@ -274,89 +392,111 @@ export function useCharacters() {
       limit(50)
     );
 
+    const mergeWithConfirmed = (incomingList: Character[], fromCache: boolean): Character[] => {
+      const now = Date.now();
+      const byId = new Map<string, Character>();
+      for (const ch of incomingList) {
+        byId.set(ch.id, ch);
+      }
+
+      for (const [id, entry] of confirmedCharsRef.current.entries()) {
+        if (entry.char.ownerId !== uid) {
+          confirmedCharsRef.current.delete(id);
+          continue;
+        }
+        if (byId.has(id)) {
+          if (!fromCache) {
+            confirmedCharsRef.current.delete(id);
+          }
+        } else if (fromCache || now - entry.confirmedAt < 10000) {
+          byId.set(id, entry.char);
+        } else {
+          confirmedCharsRef.current.delete(id);
+        }
+      }
+
+      const merged = Array.from(byId.values());
+      merged.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      return merged;
+    };
+
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const list: Character[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return normalizeCharacterRecord({
-            id: docSnap.id,
-            ownerId: String(d.ownerId ?? uid),
-            name: String(d.name ?? 'Sem Nome'),
-            system: String(d.system ?? DEFAULT_CATEGORIES[0]),
-            raceLabel: String(d.raceLabel ?? 'Raça'),
-            classLabel: String(d.classLabel ?? 'Classe'),
-            race: String(d.race ?? ''),
-            charClass: String(d.charClass ?? ''),
-            level: Number(d.level ?? 1),
-            sex: String(d.sex ?? ''),
-            height: String(d.height ?? ''),
-            languages: String(d.languages ?? ''),
-            alignment: String(d.alignment ?? ''),
-            background: String(d.background ?? ''),
-            experienceBonus: Number(d.experienceBonus ?? 0),
-            portraitId: String(d.portraitId ?? 'none'),
-            hpCurrent: Number(d.hpCurrent ?? 10),
-            hpMax: Number(d.hpMax ?? 10),
-            hpTemp: Number(d.hpTemp ?? 0),
-            useMana: typeof d.useMana === 'boolean' ? d.useMana : undefined,
-            mpCurrent: Number(d.mpCurrent ?? 0),
-            mpMax: Number(d.mpMax ?? 0),
-            ac: Number(d.ac ?? 10),
-            speed: String(d.speed ?? '9m'),
-            initiativeBonus: Number(d.initiativeBonus ?? 0),
-            attributes: d.attributes ?? { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-            proficientSkills: Array.isArray(d.proficientSkills) ? d.proficientSkills : [],
-            proficientSaves: Array.isArray(d.proficientSaves) ? d.proficientSaves : [],
-            advantageSkills: Array.isArray(d.advantageSkills) ? d.advantageSkills : [],
-            advantageSaves: Array.isArray(d.advantageSaves) ? d.advantageSaves : [],
-            attacks: Array.isArray(d.attacks) ? d.attacks : [],
-            spellSlots: d.spellSlots ?? createEmptySpellSlots(),
-            equippedGear: normalizeEquippedGear(d.equippedGear),
-            equippedGearEffects: normalizeEquippedGearEffects(d.equippedGearEffects),
-            gold: Number(d.gold ?? 0),
-            silver: Number(d.silver ?? 0),
-            copper: Number(d.copper ?? 0),
-            notes: String(d.notes ?? ''),
-            spellsText: String(d.spellsText ?? ''),
-            effectsText: String(d.effectsText ?? ''),
-            inventoryText: String(d.inventoryText ?? ''),
-            createdAtMs: tsToMs(d.createdAt),
-            updatedAtMs: tsToMs(d.updatedAt),
-          });
-        });
-        list.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
-        setCharacters(list);
+        if (cancelled) return;
+        const list = snapshot.docs.map((docSnap) => mapCharacterDoc(docSnap, uid));
+        setCharacters(mergeWithConfirmed(list, snapshot.metadata.fromCache));
         setLoading(false);
         setSyncError(null);
       },
       (error) => {
-        setLoading(false);
-        setSyncError('Não foi possível carregar suas fichas da nuvem.');
-        handleFirestoreError(error, OperationType.LIST, path);
+        // Fall back to a direct getDocs read if real-time listeners are unavailable
+        getDocs(q)
+          .then((snap) => {
+            if (cancelled) return;
+            const list = snap.docs.map((docSnap) => mapCharacterDoc(docSnap, uid));
+            setCharacters(mergeWithConfirmed(list, false));
+            setLoading(false);
+            setSyncError(null);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setLoading(false);
+            setSyncError('Não foi possível carregar suas fichas da nuvem.');
+            try {
+              handleFirestoreError(error, OperationType.LIST, path);
+            } catch {
+              // logged by handleFirestoreError
+            }
+          });
       }
     );
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [authReady, uid]);
 
   const migrateLocalDrafts = useCallback(async (signedUid: string) => {
     const localDrafts = loadLocalCharacters();
     if (localDrafts.length === 0) return;
-    const batch = writeBatch(db);
-    const now = serverTimestamp();
-    for (const localChar of localDrafts.slice(0, 10)) {
-      const newId = generateSafeId('char');
-      const clean = sanitizeCharacterFields(localChar);
-      batch.set(doc(db, 'characters', newId), {
-        ...clean,
-        ownerId: signedUid,
-        createdAt: now,
-        updatedAt: now,
+    try {
+      const batch = writeBatch(db);
+      const now = serverTimestamp();
+      const nowMs = Date.now();
+      const migrated: Character[] = [];
+      for (const localChar of localDrafts.slice(0, 10)) {
+        const newId = generateSafeId('char');
+        const clean = sanitizeCharacterFields(localChar);
+        batch.set(doc(db, 'characters', newId), {
+          ...clean,
+          ownerId: signedUid,
+          createdAt: now,
+          updatedAt: now,
+        });
+        migrated.push({
+          ...clean,
+          id: newId,
+          ownerId: signedUid,
+          createdAtMs: nowMs,
+          updatedAtMs: nowMs,
+        });
+      }
+      await batch.commit();
+      saveLocalCharacters([]);
+      for (const ch of migrated) {
+        confirmedCharsRef.current.set(ch.id, { char: ch, confirmedAt: Date.now() });
+      }
+      setCharacters((prev) => {
+        const ids = new Set(migrated.map((m) => m.id));
+        const next = [...migrated, ...prev.filter((c) => !ids.has(c.id))];
+        next.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+        return next;
       });
+    } catch (err) {
+      console.error('Erro ao migrar fichas locais:', err);
     }
-    await batch.commit();
-    saveLocalCharacters([]);
   }, []);
 
   const saveUserProfile = useCallback(
@@ -543,8 +683,9 @@ export function useCharacters() {
     async (draft: CharacterDraftInput): Promise<Character> => {
       const clean = sanitizeCharacterFields(draft);
       const id = generateSafeId('char');
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
 
-      if (!uid) {
+      if (!activeUid) {
         const now = Date.now();
         const created: Character = {
           ...clean,
@@ -565,7 +706,7 @@ export function useCharacters() {
       try {
         await setDoc(doc(db, 'characters', id), {
           ...clean,
-          ownerId: uid,
+          ownerId: activeUid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -573,13 +714,18 @@ export function useCharacters() {
         handleFirestoreError(error, OperationType.CREATE, path);
       }
 
-      return {
+      const nowMs = Date.now();
+      const created: Character = {
         ...clean,
         id,
-        ownerId: uid,
-        createdAtMs: Date.now(),
-        updatedAtMs: Date.now(),
+        ownerId: activeUid,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
       };
+      confirmedCharsRef.current.set(id, { char: created, confirmedAt: nowMs });
+      setCharacters((prev) => [created, ...prev.filter((c) => c.id !== id)]);
+      setSyncError(null);
+      return created;
     },
     [uid]
   );
@@ -589,7 +735,8 @@ export function useCharacters() {
       characterId: string,
       patch: Partial<CharacterDraftInput>
     ): Promise<void> => {
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setCharacters((prev) => {
           const next = prev.map((c) => {
             if (c.id !== characterId) return c;
@@ -621,13 +768,27 @@ export function useCharacters() {
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
+
+      const nowMs = Date.now();
+      const updatedChar: Character = {
+        ...existingChar,
+        ...sanitizedFull,
+        updatedAtMs: nowMs,
+      };
+      confirmedCharsRef.current.set(characterId, { char: updatedChar, confirmedAt: nowMs });
+      setCharacters((prev) => {
+        const next = prev.map((c) => (c.id === characterId ? updatedChar : c));
+        next.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+        return next;
+      });
     },
     [uid, characters]
   );
 
   const deleteCharacter = useCallback(
     async (characterId: string): Promise<void> => {
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setCharacters((prev) => {
           const next = prev.filter((c) => c.id !== characterId);
           saveLocalCharacters(next);
@@ -648,13 +809,17 @@ export function useCharacters() {
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);
       }
+
+      confirmedCharsRef.current.delete(characterId);
+      setCharacters((prev) => prev.filter((c) => c.id !== characterId));
     },
     [uid]
   );
 
   const loadSampleCharacters = useCallback(async () => {
     const samples = getSampleCharacters();
-    if (!uid) {
+    const activeUid = uid ?? auth.currentUser?.uid ?? null;
+    if (!activeUid) {
       const now = Date.now();
       const created: Character[] = samples.map((s, idx) => ({
         ...sanitizeCharacterFields(s),
@@ -673,13 +838,23 @@ export function useCharacters() {
 
     const batch = writeBatch(db);
     const now = serverTimestamp();
-    for (const s of samples) {
+    const nowMs = Date.now();
+    const createdList: Character[] = [];
+    for (let idx = 0; idx < samples.length; idx++) {
       const id = generateSafeId('char');
+      const clean = sanitizeCharacterFields(samples[idx]);
       batch.set(doc(db, 'characters', id), {
-        ...sanitizeCharacterFields(s),
-        ownerId: uid,
+        ...clean,
+        ownerId: activeUid,
         createdAt: now,
         updatedAt: now,
+      });
+      createdList.push({
+        ...clean,
+        id,
+        ownerId: activeUid,
+        createdAtMs: nowMs - idx * 1000,
+        updatedAtMs: nowMs - idx * 1000,
       });
     }
     try {
@@ -687,6 +862,15 @@ export function useCharacters() {
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'characters');
     }
+
+    for (const ch of createdList) {
+      confirmedCharsRef.current.set(ch.id, { char: ch, confirmedAt: Date.now() });
+    }
+    setCharacters((prev) => {
+      const ids = new Set(createdList.map((c) => c.id));
+      return [...createdList, ...prev.filter((c) => !ids.has(c.id))];
+    });
+    setSyncError(null);
   }, [uid]);
 
   const persistCategories = useCallback(
@@ -701,7 +885,8 @@ export function useCharacters() {
 
       if (cleanList.length === 0) return;
 
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setCategories(cleanList);
         saveLocalCategories(cleanList);
         if (reassign && reassign.from !== reassign.to) {
@@ -718,18 +903,18 @@ export function useCharacters() {
         return;
       }
 
-      const settingsPath = `userSettings/${uid}`;
+      const settingsPath = `userSettings/${activeUid}`;
       const batch = writeBatch(db);
       const now = serverTimestamp();
 
       if (hasCloudSettingsDoc) {
-        batch.update(doc(db, 'userSettings', uid), {
+        batch.update(doc(db, 'userSettings', activeUid), {
           categories: cleanList,
           updatedAt: now,
         });
       } else {
-        batch.set(doc(db, 'userSettings', uid), {
-          ownerId: uid,
+        batch.set(doc(db, 'userSettings', activeUid), {
+          ownerId: activeUid,
           categories: cleanList,
           createdAt: now,
           updatedAt: now,
@@ -753,6 +938,18 @@ export function useCharacters() {
           error,
           hasCloudSettingsDoc ? OperationType.UPDATE : OperationType.CREATE,
           settingsPath
+        );
+      }
+
+      setHasCloudSettingsDoc(true);
+      setCategories(cleanList);
+      if (reassign && reassign.from !== reassign.to) {
+        setCharacters((prev) =>
+          prev.map((c) =>
+            c.system === reassign.from
+              ? { ...c, system: reassign.to, updatedAtMs: Date.now() }
+              : c
+          )
         );
       }
     },
@@ -840,7 +1037,8 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       return;
     }
 
-    if (!uid) {
+    const activeUid = uid ?? auth.currentUser?.uid ?? null;
+    if (!activeUid) {
       const map = loadLocalItemsMap();
       const localList = (map[characterId] ?? []).map((it) => ({
         ...it,
@@ -851,44 +1049,56 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     const path = `characters/${characterId}/items`;
     const q = query(
       collection(db, 'characters', characterId, 'items'),
-      where('ownerId', '==', uid),
+      where('ownerId', '==', activeUid),
       limit(100)
     );
+
+    const sortItems = (list: InventoryItem[]) =>
+      list.sort(
+        (a, b) => Number(b.equipped) - Number(a.equipped) || a.name.localeCompare(b.name)
+      );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const list: InventoryItem[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            ownerId: String(d.ownerId ?? uid),
-            characterId: String(d.characterId ?? characterId),
-            name: String(d.name ?? 'Item'),
-            quantity: Number(d.quantity ?? 1),
-            category: ITEM_CATEGORIES.includes(d.category) ? d.category : 'Equipamento',
-            damage: String(d.damage ?? ''),
-            notes: String(d.notes ?? ''),
-            equipped: Boolean(d.equipped),
-            createdAtMs: tsToMs(d.createdAt),
-            updatedAtMs: tsToMs(d.updatedAt),
-          };
-        });
-        list.sort((a, b) => Number(b.equipped) - Number(a.equipped) || a.name.localeCompare(b.name));
+        if (cancelled) return;
+        const list = sortItems(
+          snapshot.docs.map((docSnap) => mapItemDoc(docSnap, activeUid, characterId))
+        );
         setItems(list);
         setLoading(false);
       },
       (error) => {
-        setLoading(false);
-        handleFirestoreError(error, OperationType.LIST, path);
+        getDocs(q)
+          .then((snap) => {
+            if (cancelled) return;
+            const list = sortItems(
+              snap.docs.map((docSnap) => mapItemDoc(docSnap, activeUid, characterId))
+            );
+            setItems(list);
+            setLoading(false);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setLoading(false);
+            try {
+              handleFirestoreError(error, OperationType.LIST, path);
+            } catch {
+              // logged by handleFirestoreError
+            }
+          });
       }
     );
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [characterId, uid]);
 
   const addItem = useCallback(
@@ -911,8 +1121,9 @@ export function useCharacterItems(characterId: string, uid: string | null) {
           ? (input.damage ?? '').trim().slice(0, LIMITS.ATTACK_DAMAGE_MAX)
           : '';
       const cleanNotes = input.notes.trim().slice(0, LIMITS.ITEM_NOTES_MAX);
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
 
-      if (!uid) {
+      if (!activeUid) {
         const now = Date.now();
         const created: InventoryItem = {
           id,
@@ -940,7 +1151,7 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       const path = `characters/${characterId}/items/${id}`;
       try {
         await setDoc(doc(db, 'characters', characterId, 'items', id), {
-          ownerId: uid,
+          ownerId: activeUid,
           characterId,
           name: cleanName,
           quantity: cleanQty,
@@ -954,6 +1165,26 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
       }
+
+      const nowMs = Date.now();
+      const created: InventoryItem = {
+        id,
+        ownerId: activeUid,
+        characterId,
+        name: cleanName,
+        quantity: cleanQty,
+        category: cleanCat,
+        damage: cleanDamage,
+        notes: cleanNotes,
+        equipped: Boolean(input.equipped),
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      };
+      setItems((prev) =>
+        [created, ...prev.filter((it) => it.id !== id)].sort(
+          (a, b) => Number(b.equipped) - Number(a.equipped) || a.name.localeCompare(b.name)
+        )
+      );
     },
     [characterId, uid]
   );
@@ -968,7 +1199,8 @@ export function useCharacterItems(characterId: string, uid: string | null) {
         safePatch.equipped = Boolean(patch.equipped);
       }
 
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setItems((prev) => {
           const next = prev.map((it) =>
             it.id === itemId ? { ...it, ...safePatch, updatedAtMs: Date.now() } : it
@@ -990,6 +1222,16 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
+
+      setItems((prev) =>
+        prev
+          .map((it) =>
+            it.id === itemId ? { ...it, ...safePatch, updatedAtMs: Date.now() } : it
+          )
+          .sort(
+            (a, b) => Number(b.equipped) - Number(a.equipped) || a.name.localeCompare(b.name)
+          )
+      );
     },
     [characterId, uid]
   );
@@ -1026,7 +1268,8 @@ export function useCharacterItems(characterId: string, uid: string | null) {
         equipped: Boolean(input.equipped),
       };
 
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setItems((prev) => {
           const next = prev.map((it) =>
             it.id === itemId ? { ...it, ...safePatch, updatedAtMs: Date.now() } : it
@@ -1048,13 +1291,24 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
+
+      setItems((prev) =>
+        prev
+          .map((it) =>
+            it.id === itemId ? { ...it, ...safePatch, updatedAtMs: Date.now() } : it
+          )
+          .sort(
+            (a, b) => Number(b.equipped) - Number(a.equipped) || a.name.localeCompare(b.name)
+          )
+      );
     },
     [characterId, uid]
   );
 
   const removeItem = useCallback(
     async (itemId: string) => {
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setItems((prev) => {
           const next = prev.filter((it) => it.id !== itemId);
           const map = loadLocalItemsMap();
@@ -1071,6 +1325,8 @@ export function useCharacterItems(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);
       }
+
+      setItems((prev) => prev.filter((it) => it.id !== itemId));
     },
     [characterId, uid]
   );
@@ -1089,50 +1345,59 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       return;
     }
 
-    if (!uid) {
+    const activeUid = uid ?? auth.currentUser?.uid ?? null;
+    if (!activeUid) {
       const map = loadLocalSpellsMap();
       setSpells(map[characterId] ?? []);
       setLoading(false);
       return;
     }
 
+    let cancelled = false;
     setLoading(true);
     const path = `characters/${characterId}/spells`;
     const q = query(
       collection(db, 'characters', characterId, 'spells'),
-      where('ownerId', '==', uid),
+      where('ownerId', '==', activeUid),
       limit(100)
     );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const list: CharacterSpell[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            ownerId: String(d.ownerId ?? uid),
-            characterId: String(d.characterId ?? characterId),
-            name: String(d.name ?? 'Magia'),
-            duration: String(d.duration ?? ''),
-            range: String(d.range ?? ''),
-            element: String(d.element ?? ''),
-            effects: String(d.effects ?? ''),
-            createdAtMs: tsToMs(d.createdAt),
-            updatedAtMs: tsToMs(d.updatedAt),
-          };
-        });
-        list.sort((a, b) => a.name.localeCompare(b.name));
+        if (cancelled) return;
+        const list = snapshot.docs
+          .map((docSnap) => mapSpellDoc(docSnap, activeUid, characterId))
+          .sort((a, b) => a.name.localeCompare(b.name));
         setSpells(list);
         setLoading(false);
       },
       (error) => {
-        setLoading(false);
-        handleFirestoreError(error, OperationType.LIST, path);
+        getDocs(q)
+          .then((snap) => {
+            if (cancelled) return;
+            const list = snap.docs
+              .map((docSnap) => mapSpellDoc(docSnap, activeUid, characterId))
+              .sort((a, b) => a.name.localeCompare(b.name));
+            setSpells(list);
+            setLoading(false);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setLoading(false);
+            try {
+              handleFirestoreError(error, OperationType.LIST, path);
+            } catch {
+              // logged by handleFirestoreError
+            }
+          });
       }
     );
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [characterId, uid]);
 
   const addSpell = useCallback(
@@ -1149,8 +1414,9 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       const cleanRange = input.range.trim().slice(0, LIMITS.SPELL_RANGE_MAX);
       const cleanElement = input.element.trim().slice(0, LIMITS.SPELL_ELEMENT_MAX);
       const cleanEffects = input.effects.trim().slice(0, LIMITS.SPELL_EFFECTS_MAX);
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
 
-      if (!uid) {
+      if (!activeUid) {
         const now = Date.now();
         const created: CharacterSpell = {
           id,
@@ -1177,7 +1443,7 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       const path = `characters/${characterId}/spells/${id}`;
       try {
         await setDoc(doc(db, 'characters', characterId, 'spells', id), {
-          ownerId: uid,
+          ownerId: activeUid,
           characterId,
           name: cleanName,
           duration: cleanDuration,
@@ -1190,6 +1456,25 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
       }
+
+      const nowMs = Date.now();
+      const created: CharacterSpell = {
+        id,
+        ownerId: activeUid,
+        characterId,
+        name: cleanName,
+        duration: cleanDuration,
+        range: cleanRange,
+        element: cleanElement,
+        effects: cleanEffects,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      };
+      setSpells((prev) =>
+        [...prev.filter((sp) => sp.id !== id), created].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        )
+      );
     },
     [characterId, uid]
   );
@@ -1213,7 +1498,8 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
         effects: input.effects.trim().slice(0, LIMITS.SPELL_EFFECTS_MAX),
       };
 
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setSpells((prev) => {
           const next = prev
             .map((sp) =>
@@ -1237,13 +1523,22 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
+
+      setSpells((prev) =>
+        prev
+          .map((sp) =>
+            sp.id === spellId ? { ...sp, ...safePatch, updatedAtMs: Date.now() } : sp
+          )
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
     },
     [characterId, uid]
   );
 
   const removeSpell = useCallback(
     async (spellId: string) => {
-      if (!uid) {
+      const activeUid = uid ?? auth.currentUser?.uid ?? null;
+      if (!activeUid) {
         setSpells((prev) => {
           const next = prev.filter((sp) => sp.id !== spellId);
           const map = loadLocalSpellsMap();
@@ -1260,6 +1555,8 @@ export function useCharacterSpells(characterId: string, uid: string | null) {
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);
       }
+
+      setSpells((prev) => prev.filter((sp) => sp.id !== spellId));
     },
     [characterId, uid]
   );

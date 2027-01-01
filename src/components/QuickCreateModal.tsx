@@ -312,8 +312,26 @@ export function QuickCreateModal({
 
       await onSave(draft);
       onClose();
-    } catch {
-      setError('Não foi possível salvar a ficha agora. Tente novamente.');
+    } catch (err) {
+      let detail = '';
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          detail = String(parsed.error ?? err.message);
+        } catch {
+          detail = err.message;
+        }
+      }
+      const lower = detail.toLowerCase();
+      if (lower.includes('permission') || lower.includes('insufficient permissions')) {
+        setError(
+          'Permissão negada ao salvar na nuvem. Saia da conta e entre novamente com o Google.'
+        );
+      } else if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+        setError('Sem conexão com a nuvem no momento. Verifique sua internet e tente novamente.');
+      } else {
+        setError('Não foi possível salvar a ficha agora. Tente novamente.');
+      }
     } finally {
       setSaving(false);
     }
@@ -1114,6 +1132,13 @@ export function QuickCreateModal({
               </div>
             </div>
           </div>
+
+          {/* Error feedback right above submit action so it is never hidden off-screen */}
+          {error && (
+            <div className="p-3 rounded-xl bg-[#FDF2F4] border border-[#F5CBD4] text-sm text-[#A61C3C]">
+              {error}
+            </div>
+          )}
 
           {/* Submit */}
           <div className="pt-2 pb-safe flex items-center gap-3">

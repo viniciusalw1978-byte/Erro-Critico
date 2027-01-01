@@ -317,7 +317,8 @@ export function getProficiencyBonus(level: number): number {
 
 export function clampInt(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
-  return Math.min(max, Math.max(min, Math.trunc(val)));
+  const clamped = Math.min(max, Math.max(min, Math.trunc(val)));
+  return clamped === 0 ? 0 : clamped;
 }
 
 export const GEAR_SLOT_META: {
