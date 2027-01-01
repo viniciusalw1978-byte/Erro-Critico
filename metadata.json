@@ -1,0 +1,6 @@
+{
+  "name": "Grimório — Fichas de RPG",
+  "description": "App móvel para fichas de RPG de mesa com personagens salvos na nuvem, criação rápida, combate, inventário e rolador de dados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

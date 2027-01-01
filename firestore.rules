@@ -1,0 +1,444 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalIntRange(data, field, minVal, maxVal) {
+      return !(field in data) || isValidIntRange(data[field], minVal, maxVal);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidEquippedGear(gear) {
+      return gear is map
+        && gear.keys().hasAll(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
+        && gear.keys().hasOnly(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
+        && gear.helmet is string && gear.helmet.size() <= 80
+        && gear.cloak is string && gear.cloak.size() <= 80
+        && gear.chest is string && gear.chest.size() <= 80
+        && gear.bracers is string && gear.bracers.size() <= 80
+        && gear.ring1 is string && gear.ring1.size() <= 80
+        && gear.ring2 is string && gear.ring2.size() <= 80
+        && gear.boots is string && gear.boots.size() <= 80;
+    }
+
+    function isOptionalEquippedGear(data) {
+      return !('equippedGear' in data) || isValidEquippedGear(data.equippedGear);
+    }
+
+    function isValidEquippedGearEffects(effects) {
+      return effects is map
+        && effects.keys().hasAll(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
+        && effects.keys().hasOnly(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
+        && effects.helmet is string && effects.helmet.size() <= 300
+        && effects.cloak is string && effects.cloak.size() <= 300
+        && effects.chest is string && effects.chest.size() <= 300
+        && effects.bracers is string && effects.bracers.size() <= 300
+        && effects.ring1 is string && effects.ring1.size() <= 300
+        && effects.ring2 is string && effects.ring2.size() <= 300
+        && effects.boots is string && effects.boots.size() <= 300;
+    }
+
+    function isOptionalEquippedGearEffects(data) {
+      return !('equippedGearEffects' in data) || isValidEquippedGearEffects(data.equippedGearEffects);
+    }
+
+    function isValidAttributes(attrs) {
+      return attrs is map
+        && attrs.keys().hasAll(['str', 'dex', 'con', 'int', 'wis', 'cha'])
+        && attrs.keys().hasOnly(['str', 'dex', 'con', 'int', 'wis', 'cha'])
+        && isValidIntRange(attrs.str, 1, 30)
+        && isValidIntRange(attrs.dex, 1, 30)
+        && isValidIntRange(attrs.con, 1, 30)
+        && isValidIntRange(attrs.int, 1, 30)
+        && isValidIntRange(attrs.wis, 1, 30)
+        && isValidIntRange(attrs.cha, 1, 30);
+    }
+
+    function isValidSlotLevel(slot) {
+      return slot is map
+        && slot.keys().hasAll(['max', 'used'])
+        && slot.keys().hasOnly(['max', 'used'])
+        && isValidIntRange(slot.max, 0, 20)
+        && isValidIntRange(slot.used, 0, 20)
+        && slot.used <= slot.max;
+    }
+
+    function isValidSpellSlots(slots) {
+      return slots is map
+        && slots.keys().hasAll(['l1', 'l2', 'l3', 'l4', 'l5'])
+        && slots.keys().hasOnly(['l1', 'l2', 'l3', 'l4', 'l5'])
+        && isValidSlotLevel(slots.l1)
+        && isValidSlotLevel(slots.l2)
+        && isValidSlotLevel(slots.l3)
+        && isValidSlotLevel(slots.l4)
+        && isValidSlotLevel(slots.l5);
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 40));
+    }
+
+    function isOptionalStringList(data, field, maxLen) {
+      return !(field in data) || isValidStringList(data[field], maxLen);
+    }
+
+    function isValidAttacksList(attacksVal) {
+      return attacksVal is list
+        && attacksVal.size() <= 20
+        && (
+          attacksVal.size() == 0 || (
+            attacksVal[0] is map
+            && attacksVal[0].keys().hasAll(['id', 'name', 'bonus', 'damage', 'damageType'])
+            && attacksVal[0].keys().hasOnly(['id', 'name', 'bonus', 'damage', 'damageType'])
+            && isValidId(attacksVal[0].id)
+            && attacksVal[0].name is string && attacksVal[0].name.size() >= 1 && attacksVal[0].name.size() <= 60
+            && isValidIntRange(attacksVal[0].bonus, -20, 50)
+            && attacksVal[0].damage is string && attacksVal[0].damage.size() >= 1 && attacksVal[0].damage.size() <= 30
+            && attacksVal[0].damageType is string && attacksVal[0].damageType.size() <= 30
+          )
+        );
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidCharacter(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'system', 'race', 'charClass', 'level', 'portraitId',
+          'hpCurrent', 'hpMax', 'hpTemp', 'mpCurrent', 'mpMax', 'ac', 'speed',
+          'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
+          'attacks', 'spellSlots', 'gold', 'silver', 'copper', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'system', 'raceLabel', 'classLabel', 'race', 'charClass',
+          'level', 'sex', 'height', 'languages', 'alignment', 'background', 'experienceBonus',
+          'portraitId', 'hpCurrent', 'hpMax', 'hpTemp', 'useMana', 'mpCurrent', 'mpMax', 'ac', 'speed',
+          'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
+          'advantageSkills', 'advantageSaves',
+          'attacks', 'spellSlots', 'equippedGear', 'equippedGearEffects', 'gold', 'silver', 'copper', 'notes',
+          'spellsText', 'effectsText', 'inventoryText', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.system is string && data.system.size() >= 1 && data.system.size() <= 40
+        && isOptionalString(data, 'raceLabel', 40)
+        && isOptionalString(data, 'classLabel', 40)
+        && data.race is string && data.race.size() <= 60
+        && data.charClass is string && data.charClass.size() <= 60
+        && isValidIntRange(data.level, 0, 30)
+        && isOptionalString(data, 'sex', 40)
+        && isOptionalString(data, 'height', 30)
+        && isOptionalString(data, 'languages', 300)
+        && isOptionalString(data, 'alignment', 40)
+        && isOptionalString(data, 'background', 60)
+        && isOptionalIntRange(data, 'experienceBonus', -5, 30)
+        && data.portraitId is string && data.portraitId.size() >= 1 && data.portraitId.size() <= 40 && data.portraitId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidIntRange(data.hpCurrent, 0, 9999)
+        && isValidIntRange(data.hpMax, 1, 9999)
+        && isValidIntRange(data.hpTemp, 0, 9999)
+        && isOptionalBool(data, 'useMana')
+        && isValidIntRange(data.mpCurrent, 0, 9999)
+        && isValidIntRange(data.mpMax, 0, 9999)
+        && isValidIntRange(data.ac, 0, 99)
+        && data.speed is string && data.speed.size() <= 30
+        && isValidIntRange(data.initiativeBonus, -20, 50)
+        && isValidAttributes(data.attributes)
+        && isValidStringList(data.proficientSkills, 25)
+        && isValidStringList(data.proficientSaves, 6)
+        && isOptionalStringList(data, 'advantageSkills', 25)
+        && isOptionalStringList(data, 'advantageSaves', 6)
+        && isValidAttacksList(data.attacks)
+        && isValidSpellSlots(data.spellSlots)
+        && isOptionalEquippedGear(data)
+        && isOptionalEquippedGearEffects(data)
+        && isValidIntRange(data.gold, 0, 9999999)
+        && isValidIntRange(data.silver, 0, 9999999)
+        && isValidIntRange(data.copper, 0, 9999999)
+        && data.notes is string && data.notes.size() <= 4000
+        && isOptionalString(data, 'spellsText', 4000)
+        && isOptionalString(data, 'effectsText', 4000)
+        && isOptionalString(data, 'inventoryText', 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryItem(data, charId) {
+      return data.keys().hasAll([
+          'ownerId', 'characterId', 'name', 'quantity', 'category', 'notes', 'equipped', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'characterId', 'name', 'quantity', 'category', 'damage', 'notes', 'equipped', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.characterId)
+        && data.characterId == charId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidIntRange(data.quantity, 1, 9999)
+        && data.category is string && data.category in ['Arma', 'Armadura', 'Consumível', 'Equipamento', 'Tesouro']
+        && isOptionalString(data, 'damage', 30)
+        && data.notes is string && data.notes.size() <= 300
+        && data.equipped is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpell(data, charId) {
+      return data.keys().hasAll([
+          'ownerId', 'characterId', 'name', 'duration', 'range', 'element', 'effects', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'characterId', 'name', 'duration', 'range', 'element', 'effects', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.characterId)
+        && data.characterId == charId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.duration is string && data.duration.size() <= 60
+        && data.range is string && data.range.size() <= 60
+        && data.element is string && data.element.size() <= 40
+        && data.effects is string && data.effects.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Master Gate Helper for Subcollections
+    function isParentCharacterOwner(characterId) {
+      let charPath = /databases/$(database)/documents/characters/$(characterId);
+      return exists(charPath) && get(charPath).data.ownerId == request.auth.uid;
+    }
+
+    // 5. Characters Collection
+    match /characters/{characterId} {
+      allow get: if isSignedIn()
+        && isValidId(characterId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(characterId)
+        && isValidCharacter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(characterId)
+        && isValidCharacter(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Vitals & Rest (HP, MP, Temp HP, Spell Slots)
+          incoming().diff(existing()).affectedKeys().hasOnly(['hpCurrent', 'hpTemp', 'mpCurrent', 'spellSlots', 'updatedAt'])
+          // Action: Update Combat & Attacks
+          || incoming().diff(existing()).affectedKeys().hasOnly(['attacks', 'spellSlots', 'ac', 'initiativeBonus', 'speed', 'updatedAt'])
+          // Action: Update Attributes & Proficiencies
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'attributes', 'proficientSkills', 'proficientSaves', 'advantageSkills', 'advantageSaves', 'updatedAt'
+          ])
+          // Action: Update Currency, Notes, Spells, Effects & Inventory Text
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'gold', 'silver', 'copper', 'notes', 'spellsText', 'effectsText', 'inventoryText', 'updatedAt'
+          ])
+          // Action: Update Profile Details (Level, Sex, Height, Languages, D&D Fields, Custom Labels, Mana Flag)
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'raceLabel', 'classLabel', 'race', 'charClass', 'level', 'sex', 'height',
+            'languages', 'alignment', 'background', 'experienceBonus', 'useMana', 'mpMax', 'mpCurrent', 'updatedAt'
+          ])
+          // Action: Update Equipped Body Gear & Effects
+          || incoming().diff(existing()).affectedKeys().hasOnly(['equippedGear', 'equippedGearEffects', 'updatedAt'])
+          // Action: Reassign Category
+          || incoming().diff(existing()).affectedKeys().hasOnly(['system', 'updatedAt'])
+          // Action: Edit Full Character Profile
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'system', 'raceLabel', 'classLabel', 'race', 'charClass', 'level',
+            'sex', 'height', 'languages', 'alignment', 'background', 'experienceBonus',
+            'portraitId', 'hpCurrent', 'hpMax', 'hpTemp', 'useMana', 'mpCurrent', 'mpMax', 'ac',
+            'speed', 'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
+            'advantageSkills', 'advantageSaves', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(characterId)
+        && existing().ownerId == request.auth.uid;
+
+      // 6. Inventory Items Subcollection (Master Gate Protected)
+      match /items/{itemId} {
+        allow get: if isSignedIn()
+          && isValidId(characterId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+
+        allow list: if isSignedIn()
+          && isValidId(characterId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), characterId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentCharacterOwner(characterId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), characterId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().characterId == existing().characterId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isParentCharacterOwner(characterId)
+          && (
+            // Action: Adjust quantity or equipped state
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'equipped', 'updatedAt'])
+            // Action: Edit item details
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'category', 'damage', 'notes', 'equipped', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+      }
+
+      // 6b. Spells Subcollection (Master Gate Protected)
+      match /spells/{spellId} {
+        allow get: if isSignedIn()
+          && isValidId(characterId)
+          && isValidId(spellId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+
+        allow list: if isSignedIn()
+          && isValidId(characterId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(spellId)
+          && isValidSpell(incoming(), characterId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentCharacterOwner(characterId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(spellId)
+          && isValidSpell(incoming(), characterId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().characterId == existing().characterId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isParentCharacterOwner(characterId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'duration', 'range', 'element', 'effects', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(characterId)
+          && isValidId(spellId)
+          && existing().ownerId == request.auth.uid
+          && isParentCharacterOwner(characterId);
+      }
+    }
+
+    // 7. User Settings Collection (Custom Categories)
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'categories', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'categories', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.categories is list
+        && data.categories.size() >= 1
+        && data.categories.size() <= 20
+        && data.categories[0] is string
+        && data.categories[0].size() >= 1
+        && data.categories[0].size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserSettings(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['categories', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

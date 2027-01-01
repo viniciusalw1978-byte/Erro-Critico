@@ -1,0 +1,419 @@
+{
+  "entities": {
+    "Character": {
+      "title": "Character",
+      "description": "Tabletop RPG character sheet owned by an authenticated player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the player who owns this character sheet.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Character display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "system": {
+          "type": "string",
+          "description": "Tabletop RPG system or custom category.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "raceLabel": {
+          "type": "string",
+          "description": "Custom label for race field (e.g. Raça, Linhagem).",
+          "maxLength": 40
+        },
+        "classLabel": {
+          "type": "string",
+          "description": "Custom label for class field (e.g. Classe, Clã).",
+          "maxLength": 40
+        },
+        "race": {
+          "type": "string",
+          "description": "Character race, ancestry, or custom lineage.",
+          "maxLength": 60
+        },
+        "charClass": {
+          "type": "string",
+          "description": "Character class, clan, or path.",
+          "maxLength": 60
+        },
+        "level": {
+          "type": "integer",
+          "description": "Character level from 0 to 30."
+        },
+        "sex": {
+          "type": "string",
+          "description": "Character sex or gender.",
+          "maxLength": 40
+        },
+        "height": {
+          "type": "string",
+          "description": "Character height.",
+          "maxLength": 30
+        },
+        "languages": {
+          "type": "string",
+          "description": "Languages known by the character.",
+          "maxLength": 300
+        },
+        "alignment": {
+          "type": "string",
+          "description": "D&D alignment (Tendência).",
+          "maxLength": 40
+        },
+        "background": {
+          "type": "string",
+          "description": "D&D background (Antecedente).",
+          "maxLength": 60
+        },
+        "experienceBonus": {
+          "type": "integer",
+          "description": "D&D experience bonus from -5 to +30."
+        },
+        "portraitId": {
+          "type": "string",
+          "description": "Portrait key ('none' or uploaded portrait reference).",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hpCurrent": {
+          "type": "integer",
+          "description": "Current hit points."
+        },
+        "hpMax": {
+          "type": "integer",
+          "description": "Maximum hit points."
+        },
+        "hpTemp": {
+          "type": "integer",
+          "description": "Temporary hit points."
+        },
+        "useMana": {
+          "type": "boolean",
+          "description": "Whether mana points (PM) are enabled for this character (optional flag for D&D)."
+        },
+        "mpCurrent": {
+          "type": "integer",
+          "description": "Current mana or effort points."
+        },
+        "mpMax": {
+          "type": "integer",
+          "description": "Maximum mana or effort points."
+        },
+        "equippedGear": {
+          "type": "object",
+          "description": "Equipped body slots: helmet, cloak, chest, bracers, ring1, ring2, boots."
+        },
+        "equippedGearEffects": {
+          "type": "object",
+          "description": "Effects for each equipped body slot (max 300 chars per slot)."
+        },
+        "ac": {
+          "type": "integer",
+          "description": "Armor Class or Defense value."
+        },
+        "speed": {
+          "type": "string",
+          "description": "Movement speed label (e.g., 9m).",
+          "maxLength": 30
+        },
+        "initiativeBonus": {
+          "type": "integer",
+          "description": "Additional initiative modifier beyond Dexterity."
+        },
+        "attributes": {
+          "type": "object",
+          "description": "Core 6 RPG ability scores (str, dex, con, int, wis, cha)."
+        },
+        "proficientSkills": {
+          "type": "array",
+          "description": "Bounded list of proficient skill identifiers (max 25)."
+        },
+        "proficientSaves": {
+          "type": "array",
+          "description": "Bounded list of proficient saving throw ability keys (max 6)."
+        },
+        "advantageSkills": {
+          "type": "array",
+          "description": "Bounded list of skill identifiers rolled with advantage (max 25)."
+        },
+        "advantageSaves": {
+          "type": "array",
+          "description": "Bounded list of saving throw ability keys rolled with advantage (max 6)."
+        },
+        "attacks": {
+          "type": "array",
+          "description": "Bounded list of character attacks and combat spells (max 20)."
+        },
+        "spellSlots": {
+          "type": "object",
+          "description": "Spell slot counts for circles l1 through l5."
+        },
+        "gold": {
+          "type": "integer",
+          "description": "Gold coins."
+        },
+        "silver": {
+          "type": "integer",
+          "description": "Silver coins."
+        },
+        "copper": {
+          "type": "integer",
+          "description": "Copper coins."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Backstory, traits, and session notes.",
+          "maxLength": 4000
+        },
+        "spellsText": {
+          "type": "string",
+          "description": "Free-text spells list and notes.",
+          "maxLength": 4000
+        },
+        "effectsText": {
+          "type": "string",
+          "description": "Free-text active effects, conditions, and traits.",
+          "maxLength": 4000
+        },
+        "inventoryText": {
+          "type": "string",
+          "description": "Free-text inventory notes.",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of character creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last character update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "system",
+        "race",
+        "charClass",
+        "level",
+        "portraitId",
+        "hpCurrent",
+        "hpMax",
+        "hpTemp",
+        "mpCurrent",
+        "mpMax",
+        "ac",
+        "speed",
+        "initiativeBonus",
+        "attributes",
+        "proficientSkills",
+        "proficientSaves",
+        "attacks",
+        "spellSlots",
+        "gold",
+        "silver",
+        "copper",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Equipment or inventory item stored under a character subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the character owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "characterId": {
+          "type": "string",
+          "description": "Parent character document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Item quantity from 1 to 9999."
+        },
+        "category": {
+          "type": "string",
+          "description": "Item category.",
+          "enum": ["Arma", "Armadura", "Consumível", "Equipamento", "Tesouro"]
+        },
+        "damage": {
+          "type": "string",
+          "description": "Weapon damage formula or value (e.g., 1d8+3 cortante).",
+          "maxLength": 30
+        },
+        "notes": {
+          "type": "string",
+          "description": "Weapon effects or optional item description/properties.",
+          "maxLength": 300
+        },
+        "equipped": {
+          "type": "boolean",
+          "description": "Whether the item is currently equipped."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of item creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last item update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "characterId",
+        "name",
+        "quantity",
+        "category",
+        "notes",
+        "equipped",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CharacterSpell": {
+      "title": "CharacterSpell",
+      "description": "Structured spell entry stored under a character subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the character owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "characterId": {
+          "type": "string",
+          "description": "Parent character document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Spell name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "duration": {
+          "type": "string",
+          "description": "Spell duration (e.g., Instantânea, 1 minuto).",
+          "maxLength": 60
+        },
+        "range": {
+          "type": "string",
+          "description": "Spell distance / range (e.g., 18m, Toque).",
+          "maxLength": 60
+        },
+        "element": {
+          "type": "string",
+          "description": "Spell element or damage/magic type (e.g., Fogo, Arcano).",
+          "maxLength": 40
+        },
+        "effects": {
+          "type": "string",
+          "description": "Detailed spell effects and mechanics.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of spell creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last spell update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "characterId",
+        "name",
+        "duration",
+        "range",
+        "element",
+        "effects",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User-customized RPG category list.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the player who owns these settings.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categories": {
+          "type": "array",
+          "description": "Bounded list of custom RPG category names (1 to 20 items, max 40 chars each)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of settings creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last settings update."
+        }
+      },
+      "required": ["ownerId", "categories", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Player-owned RPG character sheets."
+    },
+    "/characters/{characterId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Scalable subcollection of inventory items belonging to a specific character."
+    },
+    "/characters/{characterId}/spells/{spellId}": {
+      "schema": { "$ref": "#/entities/CharacterSpell" },
+      "description": "Scalable subcollection of structured spells belonging to a specific character."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Player-owned custom category list."
+    }
+  }
+}
