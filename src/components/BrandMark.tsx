@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import logoSrc from '../assets/images/logo_d20_crit_fail_1798757898089.jpg';
 
 interface BrandMarkProps {
   size?: 'sm' | 'md' | 'lg';
@@ -10,7 +11,7 @@ const SIZE_CLASSES = {
   lg: 'w-20 h-20 rounded-2xl',
 };
 
-const LOGO_SRC = '/src/assets/images/logo_d20_crit_fail_1798757898089.jpg';
+const LOGO_SRC = logoSrc;
 
 export function BrandMark({ size = 'sm' }: BrandMarkProps) {
   const [failed, setFailed] = useState(false);
