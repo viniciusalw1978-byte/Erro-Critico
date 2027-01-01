@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type User,
@@ -11,6 +13,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -356,6 +359,61 @@ export function useCharacters() {
     saveLocalCharacters([]);
   }, []);
 
+  const saveUserProfile = useCallback(
+    async (
+      signedUser: User,
+      provider: 'google' | 'password',
+      displayNameOverride?: string
+    ) => {
+      const profileRef = doc(db, 'users', signedUser.uid);
+      const rawName = (
+        displayNameOverride ||
+        signedUser.displayName ||
+        (signedUser.email ? signedUser.email.split('@')[0] : '') ||
+        'Jogador'
+      )
+        .trim()
+        .slice(0, 80);
+      const displayName = rawName.length >= 1 ? rawName : 'Jogador';
+      const email = String(signedUser.email ?? '').trim().slice(0, 160);
+      const photoURL = String(signedUser.photoURL ?? '').trim().slice(0, 500);
+
+      try {
+        const snap = await getDoc(profileRef);
+        if (!snap.exists()) {
+          await setDoc(profileRef, {
+            uid: signedUser.uid,
+            displayName,
+            email,
+            photoURL,
+            provider,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const existing = snap.data();
+          const changed =
+            existing.displayName !== displayName ||
+            existing.email !== email ||
+            existing.photoURL !== photoURL ||
+            existing.provider !== provider;
+          if (changed) {
+            await updateDoc(profileRef, {
+              displayName,
+              email,
+              photoURL,
+              provider,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Erro ao salvar perfil do usuário:', err);
+      }
+    },
+    []
+  );
+
   const toInternalEmail = (rawUsername: string) => {
     const clean = rawUsername.trim().replace(/^@+/, '').toLowerCase();
     return clean.includes('@') ? clean : `${clean}@erro-critico.app`;
@@ -368,6 +426,18 @@ export function useCharacters() {
         : '';
     const msg = err instanceof Error ? err.message : '';
 
+    if (
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request'
+    ) {
+      return 'Login com Google cancelado. Tente novamente quando quiser entrar.';
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'Adicione este domínio em Firebase Console → Authentication → Settings → Authorized domains para entrar com Google.';
+    }
     if (code === 'auth/email-already-in-use' || msg.includes('email-already-in-use')) {
       return 'Esse nome de usuário já está em uso. Escolha outro ou faça login.';
     }
@@ -387,13 +457,31 @@ export function useCharacters() {
       code === 'auth/configuration-not-found' ||
       msg.includes('operation-not-allowed')
     ) {
-      return 'Ative o provedor "E-mail/senha" no Firebase Console (Authentication → Sign-in method) para habilitar cadastros.';
+      return 'Ative o provedor correspondente no Firebase Console (Authentication → Sign-in method) para habilitar cadastros.';
     }
     if (code === 'auth/too-many-requests') {
       return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
     }
     return 'Não foi possível concluir a autenticação. Tente novamente.';
   };
+
+  const loginWithGoogle = useCallback(async (): Promise<boolean> => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const cred = await signInWithPopup(auth, provider);
+      await saveUserProfile(cred.user, 'google');
+      await migrateLocalDrafts(cred.user.uid);
+      return true;
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+      return false;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [migrateLocalDrafts, saveUserProfile]);
 
   const registerWithUsername = useCallback(
     async (input: { name: string; username: string; password: string }): Promise<boolean> => {
@@ -402,8 +490,10 @@ export function useCharacters() {
       try {
         const email = toInternalEmail(input.username);
         const cred = await createUserWithEmailAndPassword(auth, email, input.password);
-        await updateProfile(cred.user, { displayName: input.name.trim().slice(0, 60) });
-        setUser({ ...cred.user, displayName: input.name.trim().slice(0, 60) } as User);
+        const cleanName = input.name.trim().slice(0, 60);
+        await updateProfile(cred.user, { displayName: cleanName });
+        setUser({ ...cred.user, displayName: cleanName } as User);
+        await saveUserProfile(cred.user, 'password', cleanName);
         await migrateLocalDrafts(cred.user.uid);
         return true;
       } catch (err) {
@@ -413,7 +503,7 @@ export function useCharacters() {
         setAuthBusy(false);
       }
     },
-    [migrateLocalDrafts]
+    [migrateLocalDrafts, saveUserProfile]
   );
 
   const loginWithUsername = useCallback(
@@ -423,6 +513,7 @@ export function useCharacters() {
       try {
         const email = toInternalEmail(input.username);
         const cred = await signInWithEmailAndPassword(auth, email, input.password);
+        await saveUserProfile(cred.user, 'password');
         await migrateLocalDrafts(cred.user.uid);
         return true;
       } catch (err) {
@@ -432,7 +523,7 @@ export function useCharacters() {
         setAuthBusy(false);
       }
     },
-    [migrateLocalDrafts]
+    [migrateLocalDrafts, saveUserProfile]
   );
 
   const clearAuthError = useCallback(() => {
@@ -723,6 +814,7 @@ export function useCharacters() {
     authBusy,
     authError,
     syncError,
+    loginWithGoogle,
     registerWithUsername,
     loginWithUsername,
     clearAuthError,

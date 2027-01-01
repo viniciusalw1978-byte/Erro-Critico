@@ -24,12 +24,14 @@ type ActiveView = 'list' | 'dice' | 'auth';
 function ErroCriticoApp() {
   const {
     user,
+    authReady,
     characters,
     categories,
     loading,
     authBusy,
     authError,
     syncError,
+    loginWithGoogle,
     registerWithUsername,
     loginWithUsername,
     clearAuthError,
@@ -136,6 +138,44 @@ function ErroCriticoApp() {
     }
   };
 
+  const handleSignOut = async () => {
+    setSelectedCharacterId(null);
+    setActiveView('list');
+    await signOutUser();
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F5F6F8] text-[#14171F] flex flex-col items-center justify-center px-4">
+        <BrandMark size="lg" />
+        <p className="mt-4 font-display text-lg font-semibold text-[#14171F]">
+          Erro-Crítico
+        </p>
+        <p className="mt-1 text-sm text-[#525B6D]">Verificando sua conta...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#F5F6F8] text-[#14171F] flex flex-col justify-center">
+        <AuthView
+          user={null}
+          characterCount={0}
+          authBusy={authBusy}
+          authError={authError}
+          requiredGate
+          onLoginWithGoogle={loginWithGoogle}
+          onRegister={registerWithUsername}
+          onLogin={loginWithUsername}
+          onSignOut={handleSignOut}
+          onClearError={clearAuthError}
+          onGoToCharacters={() => setActiveView('list')}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#14171F] flex flex-col">
       {/* Compact Top Navigation Bar (3-Zone Contract) */}
@@ -225,9 +265,10 @@ function ErroCriticoApp() {
             characterCount={characters.length}
             authBusy={authBusy}
             authError={authError}
+            onLoginWithGoogle={loginWithGoogle}
             onRegister={registerWithUsername}
             onLogin={loginWithUsername}
-            onSignOut={signOutUser}
+            onSignOut={handleSignOut}
             onClearError={clearAuthError}
             onGoToCharacters={() => setActiveView('list')}
           />
@@ -263,7 +304,7 @@ function ErroCriticoApp() {
               setCategoryModalFocus(focus);
               setCategoryModalOpen(true);
             }}
-            onSignOut={signOutUser}
+            onSignOut={handleSignOut}
             onLoadSamples={loadSampleCharacters}
           />
         )}

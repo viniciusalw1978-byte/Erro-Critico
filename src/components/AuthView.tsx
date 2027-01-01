@@ -9,6 +9,8 @@ interface AuthViewProps {
   authBusy: boolean;
   authError: string | null;
   initialMode?: 'register' | 'login';
+  requiredGate?: boolean;
+  onLoginWithGoogle: () => Promise<boolean>;
   onRegister: (input: { name: string; username: string; password: string }) => Promise<boolean>;
   onLogin: (input: { username: string; password: string }) => Promise<boolean>;
   onSignOut: () => Promise<void>;
@@ -24,12 +26,37 @@ export function extractUsername(email: string | null | undefined): string {
   return email;
 }
 
+function GoogleLogo() {
+  return (
+    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.59 1.79l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+      />
+    </svg>
+  );
+}
+
 export function AuthView({
   user,
   characterCount,
   authBusy,
   authError,
   initialMode = 'register',
+  requiredGate = false,
+  onLoginWithGoogle,
   onRegister,
   onLogin,
   onSignOut,
@@ -42,11 +69,21 @@ export function AuthView({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const switchMode = (next: 'register' | 'login') => {
     setMode(next);
     setLocalError(null);
     onClearError();
+  };
+
+  const handleGoogleSignIn = async () => {
+    setLocalError(null);
+    onClearError();
+    const ok = await onLoginWithGoogle();
+    if (ok) {
+      onGoToCharacters();
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -104,23 +141,36 @@ export function AuthView({
 
   if (user) {
     const handle = extractUsername(user.email);
+    const isEmail = handle.includes('@');
     return (
       <div className="w-full max-w-md mx-auto px-4 sm:px-6 pt-8 pb-16">
         <div className="bg-white border border-[#E2E5EB] rounded-3xl p-6 text-center">
           <div className="flex justify-center">
-            <BrandMark size="lg" />
+            {user.photoURL && !avatarFailed ? (
+              <img
+                src={user.photoURL}
+                alt={user.displayName || 'Foto da conta'}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="w-20 h-20 rounded-2xl object-cover border border-[#E2E5EB]"
+              />
+            ) : (
+              <BrandMark size="lg" />
+            )}
           </div>
           <h1 className="mt-4 font-display text-2xl font-semibold text-[#14171F]">
             {user.displayName || handle || 'Jogador'}
           </h1>
           {handle && (
-            <p className="mt-1 font-mono-num text-sm text-[#525B6D]">@{handle}</p>
+            <p className="mt-1 font-mono-num text-sm text-[#525B6D] break-all">
+              {isEmail ? handle : `@${handle}`}
+            </p>
           )}
 
           <div className="mt-5 py-4 border-y border-[#ECEEF2] flex items-center justify-center gap-2 text-sm text-[#525B6D]">
-            <UserCheck className="w-4 h-4 text-[#1F7A54]" />
+            <UserCheck className="w-4 h-4 text-[#1F7A54] shrink-0" />
             <span>
-              Conta conectada ·{' '}
+              Cadastro salvo na nuvem ·{' '}
               <strong className="font-mono-num text-[#14171F]">{characterCount}</strong>{' '}
               {characterCount === 1 ? 'ficha salva' : 'fichas salvas'}
             </span>
@@ -152,7 +202,7 @@ export function AuthView({
   const displayError = localError || authError;
 
   return (
-    <div className="w-full max-w-md mx-auto px-4 sm:px-6 pt-6 pb-16">
+    <div className="w-full max-w-md mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16">
       <div className="bg-white border border-[#E2E5EB] rounded-3xl p-6 sm:p-7">
         {/* Brand Emblem & Title */}
         <div className="flex flex-col items-center text-center">
@@ -161,14 +211,38 @@ export function AuthView({
             Erro-Crítico
           </h1>
           <p className="mt-1 text-sm text-[#525B6D]">
-            {mode === 'register'
-              ? 'Crie sua conta para salvar suas fichas na nuvem.'
-              : 'Entre com seu usuário e senha para acessar suas fichas.'}
+            Entre com sua conta Google para salvar seu cadastro e suas fichas na nuvem.
           </p>
         </div>
 
+        {displayError && (
+          <div className="mt-5 p-3.5 rounded-xl bg-[#FDF2F4] border border-[#F5CBD4] text-xs sm:text-sm text-[#A61C3C] leading-relaxed">
+            {displayError}
+          </div>
+        )}
+
+        {/* Primary Google Sign-In */}
+        <button
+          type="button"
+          onClick={() => void handleGoogleSignIn()}
+          disabled={authBusy}
+          className="mt-6 w-full min-h-[50px] px-5 py-3 rounded-xl bg-white border border-[#D4D9E2] text-[#14171F] text-sm font-semibold hover:bg-[#F5F6F8] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-3 disabled:opacity-60 cursor-pointer shadow-xs"
+        >
+          <GoogleLogo />
+          <span>{authBusy ? 'Conectando...' : 'Entrar com Google'}</span>
+        </button>
+
+        {/* Divider */}
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-[#E2E5EB]" />
+          <span className="text-xs font-medium text-[#8A93A5] whitespace-nowrap">
+            ou usar usuário e senha
+          </span>
+          <div className="h-px flex-1 bg-[#E2E5EB]" />
+        </div>
+
         {/* Mode Switcher */}
-        <div className="mt-6 p-1 bg-[#F1F3F6] rounded-xl grid grid-cols-2 gap-1">
+        <div className="p-1 bg-[#F1F3F6] rounded-xl grid grid-cols-2 gap-1">
           <button
             type="button"
             onClick={() => switchMode('register')}
@@ -193,13 +267,7 @@ export function AuthView({
           </button>
         </div>
 
-        {displayError && (
-          <div className="mt-4 p-3.5 rounded-xl bg-[#FDF2F4] border border-[#F5CBD4] text-xs sm:text-sm text-[#A61C3C] leading-relaxed">
-            {displayError}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {mode === 'register' && (
             <div>
               <label
@@ -295,15 +363,17 @@ export function AuthView({
           </button>
         </form>
 
-        <div className="mt-5 pt-4 border-t border-[#ECEEF2] text-center">
-          <button
-            type="button"
-            onClick={onGoToCharacters}
-            className="min-h-[44px] px-3 py-2 text-xs font-medium text-[#525B6D] hover:text-[#14171F] transition-colors cursor-pointer"
-          >
-            Continuar sem conta (salvar apenas neste aparelho)
-          </button>
-        </div>
+        {!requiredGate && (
+          <div className="mt-5 pt-4 border-t border-[#ECEEF2] text-center">
+            <button
+              type="button"
+              onClick={onGoToCharacters}
+              className="min-h-[44px] px-3 py-2 text-xs font-medium text-[#525B6D] hover:text-[#14171F] transition-colors cursor-pointer"
+            >
+              Continuar sem conta (salvar apenas neste aparelho)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -164,4 +164,28 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Cross-owner PII get on /users/{userId}',
+    operation: 'get',
+    path: '/users/user_alice',
+    auth: { uid: 'user_bob', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Ghost role field injection on /users/{userId} create',
+    operation: 'create',
+    path: '/users/user_bob',
+    auth: { uid: 'user_bob', email_verified: true },
+    payload: {
+      uid: 'user_bob',
+      displayName: 'Bob',
+      email: 'bob@example.com',
+      photoURL: '',
+      provider: 'google',
+      role: 'admin',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
