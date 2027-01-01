@@ -80,10 +80,30 @@ export function CharacterListView({
     setSampleError(null);
     try {
       await onLoadSamples();
-    } catch {
-      setSampleError(
-        'Não foi possível salvar as fichas de exemplo na nuvem. Tente novamente.'
-      );
+    } catch (err) {
+      let detail = '';
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          detail = String(parsed.error ?? err.message);
+        } catch {
+          detail = err.message;
+        }
+      }
+      const lower = detail.toLowerCase();
+      if (lower.includes('permission') || lower.includes('insufficient permissions')) {
+        setSampleError(
+          'Permissão negada ao salvar na nuvem. Recarregue a página ou entre novamente com sua conta Google.'
+        );
+      } else if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+        setSampleError(
+          'Sem conexão com a nuvem no momento. Verifique sua internet e tente novamente.'
+        );
+      } else {
+        setSampleError(
+          'Não foi possível salvar as fichas de exemplo na nuvem. Tente novamente.'
+        );
+      }
     } finally {
       setLoadingSamples(false);
     }
@@ -118,8 +138,12 @@ export function CharacterListView({
                 <p className="text-xs font-medium text-[#14171F] max-w-[170px] truncate">
                   {user.displayName || userHandle || 'Conta'}
                 </p>
-                <p className="text-[11px] font-mono-num text-[#525B6D]">
-                  {userHandle ? `@${userHandle}` : 'Salvo na nuvem'}
+                <p className="text-[11px] font-mono-num text-[#525B6D] max-w-[190px] truncate">
+                  {userHandle
+                    ? userHandle.includes('@')
+                      ? userHandle
+                      : `@${userHandle}`
+                    : 'Salvo na nuvem'}
                 </p>
               </button>
               <button

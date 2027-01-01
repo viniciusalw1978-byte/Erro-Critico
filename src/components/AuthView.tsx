@@ -91,21 +91,21 @@ export function AuthView({
     setLocalError(null);
     onClearError();
 
-    const cleanUser = username.trim().replace(/^@+/, '').toLowerCase();
-    if (!cleanUser) {
-      setLocalError('Informe seu nome de usuário.');
+    const cleanEmail = username.trim().toLowerCase();
+    if (!cleanEmail) {
+      setLocalError('Informe seu e-mail.');
       return;
     }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (mode === 'register') {
       if (name.trim().length < 2) {
         setLocalError('Informe seu nome (mínimo 2 caracteres).');
         return;
       }
-      if (!/^[a-z0-9._-]{3,30}$/.test(cleanUser)) {
-        setLocalError(
-          'O usuário deve ter entre 3 e 30 caracteres (letras, números, ponto, traço ou sublinhado).'
-        );
+      if (!emailRegex.test(cleanEmail)) {
+        setLocalError('Informe um endereço de e-mail válido (ex.: nome@email.com).');
         return;
       }
       if (password.length < 6) {
@@ -114,7 +114,7 @@ export function AuthView({
       }
       const ok = await onRegister({
         name: name.trim(),
-        username: cleanUser,
+        username: cleanEmail,
         password,
       });
       if (ok) {
@@ -124,12 +124,16 @@ export function AuthView({
         onGoToCharacters();
       }
     } else {
+      if (!emailRegex.test(cleanEmail)) {
+        setLocalError('Informe um endereço de e-mail válido.');
+        return;
+      }
       if (password.length < 6) {
         setLocalError('Informe sua senha.');
         return;
       }
       const ok = await onLogin({
-        username: cleanUser,
+        username: cleanEmail,
         password,
       });
       if (ok) {
@@ -211,7 +215,7 @@ export function AuthView({
             Erro-Crítico
           </h1>
           <p className="mt-1 text-sm text-[#525B6D]">
-            Entre com sua conta Google para salvar seu cadastro e suas fichas na nuvem.
+            Entre com o Google ou com seu e-mail para salvar suas fichas na nuvem.
           </p>
         </div>
 
@@ -236,7 +240,7 @@ export function AuthView({
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E5EB]" />
           <span className="text-xs font-medium text-[#8A93A5] whitespace-nowrap">
-            ou usar usuário e senha
+            ou usar e-mail e senha
           </span>
           <div className="h-px flex-1 bg-[#E2E5EB]" />
         </div>
@@ -291,28 +295,24 @@ export function AuthView({
 
           <div>
             <label
-              htmlFor="auth-username"
+              htmlFor="auth-email"
               className="block text-xs font-medium text-[#525B6D] mb-1.5"
             >
-              Usuário
+              E-mail
             </label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[#8A93A5] select-none">
-                @
-              </span>
-              <input
-                id="auth-username"
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                value={username}
-                onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
-                maxLength={30}
-                placeholder="seu_usuario"
-                className="w-full min-h-[46px] pl-8 pr-3.5 py-2.5 rounded-xl bg-[#F5F6F8] border border-[#E2E5EB] text-sm text-[#14171F] placeholder:text-[#8A93A5] focus:outline-none focus:bg-white focus:border-[#A61C3C] transition-colors"
-              />
-            </div>
+            <input
+              id="auth-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
+              maxLength={160}
+              placeholder="seuemail@exemplo.com"
+              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#F5F6F8] border border-[#E2E5EB] text-sm text-[#14171F] placeholder:text-[#8A93A5] focus:outline-none focus:bg-white focus:border-[#A61C3C] transition-colors"
+            />
           </div>
 
           <div>

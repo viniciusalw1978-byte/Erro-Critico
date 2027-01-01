@@ -23,7 +23,6 @@ import {
   Timestamp,
   updateDoc,
   where,
-  writeBatch,
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
@@ -462,18 +461,16 @@ export function useCharacters() {
     const localDrafts = loadLocalCharacters();
     if (localDrafts.length === 0) return;
     try {
-      const batch = writeBatch(db);
-      const now = serverTimestamp();
       const nowMs = Date.now();
       const migrated: Character[] = [];
       for (const localChar of localDrafts.slice(0, 10)) {
         const newId = generateSafeId('char');
         const clean = sanitizeCharacterFields(localChar);
-        batch.set(doc(db, 'characters', newId), {
+        await setDoc(doc(db, 'characters', newId), {
           ...clean,
           ownerId: signedUid,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
         migrated.push({
           ...clean,
@@ -483,7 +480,6 @@ export function useCharacters() {
           updatedAtMs: nowMs,
         });
       }
-      await batch.commit();
       saveLocalCharacters([]);
       for (const ch of migrated) {
         confirmedCharsRef.current.set(ch.id, { char: ch, confirmedAt: Date.now() });
@@ -579,7 +575,10 @@ export function useCharacters() {
       return 'Adicione este domínio em Firebase Console → Authentication → Settings → Authorized domains para entrar com Google.';
     }
     if (code === 'auth/email-already-in-use' || msg.includes('email-already-in-use')) {
-      return 'Esse nome de usuário já está em uso. Escolha outro ou faça login.';
+      return 'Este e-mail já está cadastrado. Acesse a aba "Entrar" ou use "Entrar com Google".';
+    }
+    if (code === 'auth/invalid-email' || msg.includes('invalid-email')) {
+      return 'Informe um endereço de e-mail válido.';
     }
     if (
       code === 'auth/invalid-credential' ||
@@ -587,7 +586,7 @@ export function useCharacters() {
       code === 'auth/user-not-found' ||
       msg.includes('invalid-credential')
     ) {
-      return 'Usuário ou senha incorretos.';
+      return 'E-mail ou senha incorretos.';
     }
     if (code === 'auth/weak-password' || msg.includes('weak-password')) {
       return 'A senha precisa ter pelo menos 6 caracteres.';
@@ -597,7 +596,7 @@ export function useCharacters() {
       code === 'auth/configuration-not-found' ||
       msg.includes('operation-not-allowed')
     ) {
-      return 'Ative o provedor correspondente no Firebase Console (Authentication → Sign-in method) para habilitar cadastros.';
+      return 'O cadastro por e-mail/senha precisa ser ativado no Firebase Console (Authentication → Sign-in method → E-mail/senha). Enquanto isso, use "Entrar com Google".';
     }
     if (code === 'auth/too-many-requests') {
       return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
@@ -836,29 +835,26 @@ export function useCharacters() {
       return;
     }
 
-    const batch = writeBatch(db);
-    const now = serverTimestamp();
     const nowMs = Date.now();
     const createdList: Character[] = [];
-    for (let idx = 0; idx < samples.length; idx++) {
-      const id = generateSafeId('char');
-      const clean = sanitizeCharacterFields(samples[idx]);
-      batch.set(doc(db, 'characters', id), {
-        ...clean,
-        ownerId: activeUid,
-        createdAt: now,
-        updatedAt: now,
-      });
-      createdList.push({
-        ...clean,
-        id,
-        ownerId: activeUid,
-        createdAtMs: nowMs - idx * 1000,
-        updatedAtMs: nowMs - idx * 1000,
-      });
-    }
     try {
-      await batch.commit();
+      for (let idx = 0; idx < samples.length; idx++) {
+        const id = generateSafeId('char');
+        const clean = sanitizeCharacterFields(samples[idx]);
+        await setDoc(doc(db, 'characters', id), {
+          ...clean,
+          ownerId: activeUid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        createdList.push({
+          ...clean,
+          id,
+          ownerId: activeUid,
+          createdAtMs: nowMs - idx * 1000,
+          updatedAtMs: nowMs - idx * 1000,
+        });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'characters');
     }
@@ -904,35 +900,32 @@ export function useCharacters() {
       }
 
       const settingsPath = `userSettings/${activeUid}`;
-      const batch = writeBatch(db);
-      const now = serverTimestamp();
-
-      if (hasCloudSettingsDoc) {
-        batch.update(doc(db, 'userSettings', activeUid), {
-          categories: cleanList,
-          updatedAt: now,
-        });
-      } else {
-        batch.set(doc(db, 'userSettings', activeUid), {
-          ownerId: activeUid,
-          categories: cleanList,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-
-      if (reassign && reassign.from !== reassign.to) {
-        const affected = characters.filter((c) => c.system === reassign.from);
-        for (const ch of affected) {
-          batch.update(doc(db, 'characters', ch.id), {
-            system: reassign.to,
-            updatedAt: now,
+      try {
+        if (hasCloudSettingsDoc) {
+          await updateDoc(doc(db, 'userSettings', activeUid), {
+            categories: cleanList,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(doc(db, 'userSettings', activeUid), {
+            ownerId: activeUid,
+            categories: cleanList,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
           });
         }
-      }
 
-      try {
-        await batch.commit();
+        if (reassign && reassign.from !== reassign.to) {
+          const affected = characters.filter((c) => c.system === reassign.from);
+          await Promise.all(
+            affected.map((ch) =>
+              updateDoc(doc(db, 'characters', ch.id), {
+                system: reassign.to,
+                updatedAt: serverTimestamp(),
+              })
+            )
+          );
+        }
       } catch (error) {
         handleFirestoreError(
           error,

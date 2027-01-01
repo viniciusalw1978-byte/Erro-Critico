@@ -31,128 +31,17 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
-    function isValidIntRange(val, minVal, maxVal) {
-      return val is int && val >= minVal && val <= maxVal;
+    function isStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
     }
 
-    function isOptionalString(data, field, maxLen) {
-      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
-    }
-
-    function isOptionalIntRange(data, field, minVal, maxVal) {
-      return !(field in data) || isValidIntRange(data[field], minVal, maxVal);
-    }
-
-    function isOptionalBool(data, field) {
-      return !(field in data) || data[field] is bool;
-    }
-
-    function isValidEquippedGear(gear) {
-      return gear is map
-        && gear.keys().hasAll(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
-        && gear.keys().hasOnly(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
-        && gear.helmet is string && gear.helmet.size() <= 80
-        && gear.cloak is string && gear.cloak.size() <= 80
-        && gear.chest is string && gear.chest.size() <= 80
-        && gear.bracers is string && gear.bracers.size() <= 80
-        && gear.ring1 is string && gear.ring1.size() <= 80
-        && gear.ring2 is string && gear.ring2.size() <= 80
-        && gear.boots is string && gear.boots.size() <= 80;
-    }
-
-    function isOptionalEquippedGear(data) {
-      return !('equippedGear' in data) || isValidEquippedGear(data.equippedGear);
-    }
-
-    function isValidEquippedGearEffects(effects) {
-      return effects is map
-        && effects.keys().hasAll(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
-        && effects.keys().hasOnly(['helmet', 'cloak', 'chest', 'bracers', 'ring1', 'ring2', 'boots'])
-        && effects.helmet is string && effects.helmet.size() <= 300
-        && effects.cloak is string && effects.cloak.size() <= 300
-        && effects.chest is string && effects.chest.size() <= 300
-        && effects.bracers is string && effects.bracers.size() <= 300
-        && effects.ring1 is string && effects.ring1.size() <= 300
-        && effects.ring2 is string && effects.ring2.size() <= 300
-        && effects.boots is string && effects.boots.size() <= 300;
-    }
-
-    function isOptionalEquippedGearEffects(data) {
-      return !('equippedGearEffects' in data) || isValidEquippedGearEffects(data.equippedGearEffects);
-    }
-
-    function isValidAttributes(attrs) {
-      return attrs is map
-        && attrs.keys().hasAll(['str', 'dex', 'con', 'int', 'wis', 'cha'])
-        && attrs.keys().hasOnly(['str', 'dex', 'con', 'int', 'wis', 'cha'])
-        && isValidIntRange(attrs.str, 1, 30)
-        && isValidIntRange(attrs.dex, 1, 30)
-        && isValidIntRange(attrs.con, 1, 30)
-        && isValidIntRange(attrs.int, 1, 30)
-        && isValidIntRange(attrs.wis, 1, 30)
-        && isValidIntRange(attrs.cha, 1, 30);
-    }
-
-    function isValidSlotLevel(slot) {
-      return slot is map
-        && slot.keys().hasAll(['max', 'used'])
-        && slot.keys().hasOnly(['max', 'used'])
-        && isValidIntRange(slot.max, 0, 20)
-        && isValidIntRange(slot.used, 0, 20)
-        && slot.used <= slot.max;
-    }
-
-    function isValidSpellSlots(slots) {
-      return slots is map
-        && slots.keys().hasAll(['l1', 'l2', 'l3', 'l4', 'l5'])
-        && slots.keys().hasOnly(['l1', 'l2', 'l3', 'l4', 'l5'])
-        && isValidSlotLevel(slots.l1)
-        && isValidSlotLevel(slots.l2)
-        && isValidSlotLevel(slots.l3)
-        && isValidSlotLevel(slots.l4)
-        && isValidSlotLevel(slots.l5);
-    }
-
-    function isValidStringList(listVal, maxLen) {
-      return listVal is list
-        && listVal.size() <= maxLen
-        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 40));
-    }
-
-    function isOptionalStringList(data, field, maxLen) {
-      return !(field in data) || isValidStringList(data[field], maxLen);
-    }
-
-    function isValidAttacksList(attacksVal) {
-      return attacksVal is list
-        && attacksVal.size() <= 20
-        && (
-          attacksVal.size() == 0 || (
-            attacksVal[0] is map
-            && attacksVal[0].keys().hasAll(['id', 'name', 'bonus', 'damage', 'damageType'])
-            && attacksVal[0].keys().hasOnly(['id', 'name', 'bonus', 'damage', 'damageType'])
-            && isValidId(attacksVal[0].id)
-            && attacksVal[0].name is string && attacksVal[0].name.size() >= 1 && attacksVal[0].name.size() <= 60
-            && isValidIntRange(attacksVal[0].bonus, -20, 50)
-            && attacksVal[0].damage is string && attacksVal[0].damage.size() >= 1 && attacksVal[0].damage.size() <= 30
-            && attacksVal[0].damageType is string && attacksVal[0].damageType.size() <= 30
-          )
-        );
-    }
-
-    // 3. Entity Validation Blueprints (Anti-Update-Gap)
-    function isValidCharacter(data) {
-      return data.keys().hasAll([
-          'ownerId', 'name', 'system', 'race', 'charClass', 'level', 'portraitId',
-          'hpCurrent', 'hpMax', 'hpTemp', 'mpCurrent', 'mpMax', 'ac', 'speed',
-          'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
-          'attacks', 'spellSlots', 'gold', 'silver', 'copper', 'notes',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+    // 3. Entity Validation Blueprints (Anti-Update-Gap, well below 1000-expression limit)
+    function isValidCharacter(d) {
+      return d.keys().hasAll(['ownerId', 'name', 'system', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
           'ownerId', 'name', 'system', 'raceLabel', 'classLabel', 'race', 'charClass',
           'level', 'sex', 'height', 'languages', 'alignment', 'background', 'experienceBonus',
           'portraitId', 'hpCurrent', 'hpMax', 'hpTemp', 'useMana', 'mpCurrent', 'mpMax', 'ac', 'speed',
@@ -161,49 +50,63 @@ service cloud.firestore {
           'attacks', 'spellSlots', 'equippedGear', 'equippedGearEffects', 'gold', 'silver', 'copper', 'notes',
           'spellsText', 'effectsText', 'inventoryText', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
-        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
-        && data.system is string && data.system.size() >= 1 && data.system.size() <= 40
-        && isOptionalString(data, 'raceLabel', 40)
-        && isOptionalString(data, 'classLabel', 40)
-        && data.race is string && data.race.size() <= 60
-        && data.charClass is string && data.charClass.size() <= 60
-        && isValidIntRange(data.level, 0, 30)
-        && isOptionalString(data, 'sex', 40)
-        && isOptionalString(data, 'height', 30)
-        && isOptionalString(data, 'languages', 300)
-        && isOptionalString(data, 'alignment', 40)
-        && isOptionalString(data, 'background', 60)
-        && isOptionalIntRange(data, 'experienceBonus', -5, 30)
-        && data.portraitId is string && data.portraitId.size() >= 1 && data.portraitId.size() <= 40 && data.portraitId.matches('^[a-zA-Z0-9_\\-]+$')
-        && isValidIntRange(data.hpCurrent, 0, 9999)
-        && isValidIntRange(data.hpMax, 1, 9999)
-        && isValidIntRange(data.hpTemp, 0, 9999)
-        && isOptionalBool(data, 'useMana')
-        && isValidIntRange(data.mpCurrent, 0, 9999)
-        && isValidIntRange(data.mpMax, 0, 9999)
-        && isValidIntRange(data.ac, 0, 99)
-        && data.speed is string && data.speed.size() <= 30
-        && isValidIntRange(data.initiativeBonus, -20, 50)
-        && isValidAttributes(data.attributes)
-        && isValidStringList(data.proficientSkills, 25)
-        && isValidStringList(data.proficientSaves, 6)
-        && isOptionalStringList(data, 'advantageSkills', 25)
-        && isOptionalStringList(data, 'advantageSaves', 6)
-        && isValidAttacksList(data.attacks)
-        && isValidSpellSlots(data.spellSlots)
-        && isOptionalEquippedGear(data)
-        && isOptionalEquippedGearEffects(data)
-        && isValidIntRange(data.gold, 0, 9999999)
-        && isValidIntRange(data.silver, 0, 9999999)
-        && isValidIntRange(data.copper, 0, 9999999)
-        && data.notes is string && data.notes.size() <= 4000
-        && isOptionalString(data, 'spellsText', 4000)
-        && isOptionalString(data, 'effectsText', 4000)
-        && isOptionalString(data, 'inventoryText', 4000)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(d.ownerId)
+        && d.ownerId == request.auth.uid
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && d.system is string && d.system.size() >= 1 && d.system.size() <= 40
+        && isStr(d.race, 60)
+        && isStr(d.charClass, 60)
+        && d.level is int && d.level >= 0 && d.level <= 30
+        && isStr(d.portraitId, 40) && d.portraitId.matches('^[a-zA-Z0-9_-]+$')
+        && d.hpCurrent is int && d.hpCurrent >= 0 && d.hpCurrent <= 9999
+        && d.hpMax is int && d.hpMax >= 1 && d.hpMax <= 9999
+        && d.hpTemp is int && d.hpTemp >= 0 && d.hpTemp <= 9999
+        && d.mpCurrent is int && d.mpCurrent >= 0 && d.mpCurrent <= 9999
+        && d.mpMax is int && d.mpMax >= 0 && d.mpMax <= 9999
+        && d.ac is int && d.ac >= 0 && d.ac <= 99
+        && isStr(d.speed, 30)
+        && d.initiativeBonus is int && d.initiativeBonus >= -20 && d.initiativeBonus <= 50
+        && d.attributes is map && d.attributes.size() == 6
+        && d.proficientSkills is list && d.proficientSkills.size() <= 25
+        && (d.proficientSkills.size() == 0 || isStr(d.proficientSkills[0], 40))
+        && d.proficientSaves is list && d.proficientSaves.size() <= 6
+        && d.attacks is list && d.attacks.size() <= 20
+        && (d.attacks.size() == 0 || (d.attacks[0] is map && isStr(d.attacks[0].name, 60)))
+        && d.spellSlots is map && d.spellSlots.size() == 5
+        && d.gold is int && d.gold >= 0
+        && d.silver is int && d.silver >= 0
+        && d.copper is int && d.copper >= 0
+        && isStr(d.notes, 4000)
+        && (!('spellsText' in d) || isStr(d.spellsText, 4000))
+        && (!('effectsText' in d) || isStr(d.effectsText, 4000))
+        && (!('inventoryText' in d) || isStr(d.inventoryText, 4000))
+        && (!('languages' in d) || isStr(d.languages, 300))
+        && (!('equippedGear' in d) || (d.equippedGear is map && d.equippedGear.size() == 7))
+        && (!('equippedGearEffects' in d) || (d.equippedGearEffects is map && d.equippedGearEffects.size() == 7))
+        && (!('advantageSkills' in d) || (d.advantageSkills is list && d.advantageSkills.size() <= 25))
+        && (!('advantageSaves' in d) || (d.advantageSaves is list && d.advantageSaves.size() <= 6))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCharacterUpdateAction(changed) {
+      return changed.hasOnly(['hpCurrent', 'hpTemp', 'mpCurrent', 'spellSlots', 'updatedAt'])
+        || changed.hasOnly(['attacks', 'spellSlots', 'ac', 'initiativeBonus', 'speed', 'updatedAt'])
+        || changed.hasOnly(['attributes', 'proficientSkills', 'proficientSaves', 'advantageSkills', 'advantageSaves', 'updatedAt'])
+        || changed.hasOnly(['gold', 'silver', 'copper', 'notes', 'spellsText', 'effectsText', 'inventoryText', 'updatedAt'])
+        || changed.hasOnly([
+          'raceLabel', 'classLabel', 'race', 'charClass', 'level', 'sex', 'height',
+          'languages', 'alignment', 'background', 'experienceBonus', 'useMana', 'mpMax', 'mpCurrent', 'updatedAt'
+        ])
+        || changed.hasOnly(['equippedGear', 'equippedGearEffects', 'updatedAt'])
+        || changed.hasOnly(['system', 'updatedAt'])
+        || changed.hasOnly([
+          'name', 'system', 'raceLabel', 'classLabel', 'race', 'charClass', 'level',
+          'sex', 'height', 'languages', 'alignment', 'background', 'experienceBonus',
+          'portraitId', 'hpCurrent', 'hpMax', 'hpTemp', 'useMana', 'mpCurrent', 'mpMax', 'ac',
+          'speed', 'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
+          'advantageSkills', 'advantageSaves', 'updatedAt'
+        ]);
     }
 
     function isValidInventoryItem(data, charId) {
@@ -218,10 +121,10 @@ service cloud.firestore {
         && isValidId(data.characterId)
         && data.characterId == charId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
-        && isValidIntRange(data.quantity, 1, 9999)
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 9999
         && data.category is string && data.category in ['Arma', 'Armadura', 'Consumível', 'Equipamento', 'Tesouro']
-        && isOptionalString(data, 'damage', 30)
-        && data.notes is string && data.notes.size() <= 300
+        && (!('damage' in data) || isStr(data.damage, 30))
+        && isStr(data.notes, 300)
         && data.equipped is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -239,10 +142,10 @@ service cloud.firestore {
         && isValidId(data.characterId)
         && data.characterId == charId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
-        && data.duration is string && data.duration.size() <= 60
-        && data.range is string && data.range.size() <= 60
-        && data.element is string && data.element.size() <= 40
-        && data.effects is string && data.effects.size() <= 1000
+        && isStr(data.duration, 60)
+        && isStr(data.range, 60)
+        && isStr(data.element, 40)
+        && isStr(data.effects, 1000)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -275,37 +178,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          // Action: Update Vitals & Rest (HP, MP, Temp HP, Spell Slots)
-          incoming().diff(existing()).affectedKeys().hasOnly(['hpCurrent', 'hpTemp', 'mpCurrent', 'spellSlots', 'updatedAt'])
-          // Action: Update Combat & Attacks
-          || incoming().diff(existing()).affectedKeys().hasOnly(['attacks', 'spellSlots', 'ac', 'initiativeBonus', 'speed', 'updatedAt'])
-          // Action: Update Attributes & Proficiencies
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'attributes', 'proficientSkills', 'proficientSaves', 'advantageSkills', 'advantageSaves', 'updatedAt'
-          ])
-          // Action: Update Currency, Notes, Spells, Effects & Inventory Text
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'gold', 'silver', 'copper', 'notes', 'spellsText', 'effectsText', 'inventoryText', 'updatedAt'
-          ])
-          // Action: Update Profile Details (Level, Sex, Height, Languages, D&D Fields, Custom Labels, Mana Flag)
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'raceLabel', 'classLabel', 'race', 'charClass', 'level', 'sex', 'height',
-            'languages', 'alignment', 'background', 'experienceBonus', 'useMana', 'mpMax', 'mpCurrent', 'updatedAt'
-          ])
-          // Action: Update Equipped Body Gear & Effects
-          || incoming().diff(existing()).affectedKeys().hasOnly(['equippedGear', 'equippedGearEffects', 'updatedAt'])
-          // Action: Reassign Category
-          || incoming().diff(existing()).affectedKeys().hasOnly(['system', 'updatedAt'])
-          // Action: Edit Full Character Profile
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'system', 'raceLabel', 'classLabel', 'race', 'charClass', 'level',
-            'sex', 'height', 'languages', 'alignment', 'background', 'experienceBonus',
-            'portraitId', 'hpCurrent', 'hpMax', 'hpTemp', 'useMana', 'mpCurrent', 'mpMax', 'ac',
-            'speed', 'initiativeBonus', 'attributes', 'proficientSkills', 'proficientSaves',
-            'advantageSkills', 'advantageSaves', 'updatedAt'
-          ])
-        );
+        && isValidCharacterUpdateAction(incoming().diff(existing()).affectedKeys());
 
       allow delete: if isVerifiedUser()
         && isValidId(characterId)
@@ -343,9 +216,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && isParentCharacterOwner(characterId)
           && (
-            // Action: Adjust quantity or equipped state
             incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'equipped', 'updatedAt'])
-            // Action: Edit item details
             || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'category', 'damage', 'notes', 'equipped', 'updatedAt'])
           );
 
@@ -452,8 +323,8 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
-        && data.email is string && data.email.size() <= 160
-        && data.photoURL is string && data.photoURL.size() <= 500
+        && isStr(data.email, 160)
+        && isStr(data.photoURL, 500)
         && data.provider is string && data.provider in ['google', 'password']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
